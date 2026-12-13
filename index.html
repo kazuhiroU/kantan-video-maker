@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>かんたん動画メーカー</title>
+<meta name="claude:search" content="ブラウザで動く日本語の動画編集ツールです。動画・写真・音楽をドラッグして、タイムラインに並べ、文字やエフェクト、トランジションをつけて MP4・WebM・GIF・PNG・WAV で書き出せます。文章を書くと、ログインなしで場面・文字・BGMを自動で組み立てます。iMovie や Premiere Pro のような、初心者向けのビデオエディタです。">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ===== 上のバー ===== -->
+  <claude-header id="topbar">
+    <div class="brand"><span class="logo">▶</span>かんたん動画メーカー</div>
+    <input id="projName" class="proj-name" value="新しい動画" data-hint="動画の名前です。書き出したファイルの名前にも使われます。">
+    <label class="aspect" data-hint="できあがる動画の形を選びます。YouTube なら横長、TikTok やリールなら縦長がおすすめです。">
+      画面の形
+      <select id="aspectSel">
+        <option value="16:9">横長 16:9（YouTubeなど）</option>
+        <option value="9:16">縦長 9:16（TikTok・リール）</option>
+        <option value="1:1">正方形 1:1（インスタ投稿）</option>
+      </select>
+    </label>
+    <div class="spacer"></div>
+    <button id="btnUndo" class="tb" data-hint="ひとつ前の状態に戻します（⌘Z / Ctrl+Z）。">↶ 元に戻す</button>
+    <button id="btnRedo" class="tb" data-hint="「元に戻す」で戻した操作を、もう一度やり直します（⌘⇧Z）。">↷ やり直し</button>
+    <button id="btnHelp" class="tb" data-hint="使い方の説明と、ボタンの一覧を表示します。">？ 使い方</button>
+    <button id="btnExport" class="tb primary" data-hint="完成した動画をファイルとして保存します。MP4・WebM・GIF などから選べます。">⬇ 書き出す</button>
+  </claude-header>
+
+  <!-- ===== 左：素材・文字・背景・AI ===== -->
+  <aside id="left">
+    <nav class="tabs">
+      <button class="tab active" data-tab="media" data-hint="取り込んだ動画・写真・音楽が並ぶ場所です。">📁 素材</button>
+      <button class="tab" data-tab="text" data-hint="動画の上にのせる文字（テロップ）を選びます。">🔤 文字</button>
+      <button class="tab" data-tab="bg" data-hint="色やグラデーションの背景を選びます。タイトル画面に便利です。">🎨 背景</button>
+      <button class="tab" data-tab="fx" data-hint="映像にかける効果（エフェクト）を選びます。光もれ・手ぶれ・グリッチなど。">🪄 効果</button>
+      <button class="tab" data-tab="trans" data-hint="場面と場面のつなぎ目の効果（トランジション）を選びます。">🔀 つなぎ</button>
+      <button class="tab ai" data-tab="ai" data-hint="やりたいことを文章で書くと、AIが自動で動画を組み立てます。">✨ AI</button>
+    </nav>
+
+    <section class="tabpane active" id="pane-media">
+      <div id="dropzone" class="dropzone" data-hint="ここをクリックするとファイルを選べます。ファイルをドラッグして落としても取り込めます。">
+        <div class="dz-icon">⤓</div>
+        <div><b>動画・写真・音楽を入れる</b></div>
+        <div class="dz-sub">ここにドラッグ＆ドロップ<br>またはクリックして選ぶ</div>
+      </div>
+      <input type="file" id="fileInput" multiple accept="video/*,image/*,audio/*" hidden>
+      <div class="pane-note">素材は <b>ドラッグしてタイムライン</b>へ。<br>または「＋ 追加」で最後につながります。</div>
+      <div id="mediaList" class="media-list"></div>
+    </section>
+
+    <section class="tabpane" id="pane-text">
+      <div class="pane-note">使いたい文字のデザインを <b>ドラッグしてタイムライン</b>へ。<br>クリックすると、いまの再生位置に入ります。</div>
+      <div id="textPresets" class="preset-grid"></div>
+    </section>
+
+    <section class="tabpane" id="pane-bg">
+      <div class="pane-note">背景は「映像」の段に入ります。タイトル画面や、つなぎに使えます。</div>
+      <div id="bgPresets" class="preset-grid"></div>
+    </section>
+
+    <section class="tabpane" id="pane-fx">
+      <div class="pane-note">効果を <b>映像のクリップにドラッグ</b>するとかかります。<br>クリップを選んでからクリックしてもOK。いくつでも重ねられます。</div>
+      <div id="fxPresets" class="preset-grid"></div>
+    </section>
+
+    <section class="tabpane" id="pane-trans">
+      <div class="pane-note">つなぎを <b>うしろ側のクリップにドラッグ</b>すると、前の場面からその動きで切りかわります。</div>
+      <div id="transPresets" class="preset-grid"></div>
+    </section>
+
+    <section class="tabpane" id="pane-ai">
+      <div class="ai-head">
+        <div class="ai-title">✨ AIで動画をつくる</div>
+        <div id="aiMode" class="ai-mode"></div>
+      </div>
+      <label class="fld-label" for="aiPrompt">どんな動画にしたいですか？</label>
+      <textarea id="aiPrompt" rows="5" placeholder="例：夏の家族旅行の思い出を、明るい雰囲気で30秒の動画にして" data-hint="作りたい動画を、ふつうの文章で書いてください。長さ・雰囲気・入れたい言葉（「」で囲む）を書くと伝わりやすくなります。"></textarea>
+      <div class="chips" id="aiChips"></div>
+      <div class="ai-opts">
+        <label data-hint="動画の長さです。「おまかせ」にすると、文章や素材の数から決めます。">長さ
+          <select id="aiLen"><option value="0">おまかせ</option><option value="15">15秒</option><option value="30">30秒</option><option value="60">60秒</option></select>
+        </label>
+        <label class="chk" data-hint="オンにすると、「素材」に取り込んだ動画や写真をAIが使います。"><input type="checkbox" id="aiUseAssets" checked> 取り込んだ素材を使う</label>
+        <label class="chk" data-hint="オンにすると、動画の雰囲気に合わせたBGM（音楽）をAIが自動で作ります。"><input type="checkbox" id="aiMusic" checked> BGMを自動で作る</label>
+        <label class="chk" data-hint="オンにすると、いまのタイムラインを消して作り直します。オフなら最後に付け足します。（あとで「元に戻す」もできます）"><input type="checkbox" id="aiReplace" checked> 今の編集を置き換える</label>
+      </div>
+      <button id="btnAI" class="big-btn" data-hint="AIが動画を組み立てます。できあがったら、あとから自由に直せます。">✨ AIで動画をつくる</button>
+      <div id="aiStatus" class="ai-status"></div>
+    </section>
+  </aside>
+
+  <!-- ===== 中央：プレビュー ===== -->
+  <main id="center">
+    <div id="previewWrap" data-hint="できあがりの見え方です。ここにファイルを落とすと、動画の最後に追加されます。">
+      <canvas id="preview"></canvas>
+      <div id="previewEmpty" class="preview-empty">
+        <div class="pe-big">ようこそ！</div>
+        <div>① 左の「素材」に動画や写真を入れる<br>② 下のタイムラインに並べる<br>③ 右上の「⬇ 書き出す」で完成</div>
+        <div class="pe-or">または左の <b>✨ AI</b> タブで、文章から自動で作れます</div>
+      </div>
+    </div>
+    <div id="transport">
+      <button id="btnStart" class="tp" data-hint="動画のいちばん最初に戻ります（Homeキー）。">⏮</button>
+      <button id="btnBack" class="tp" data-hint="1コマ戻します（←キー）。">◀︎</button>
+      <button id="btnPlay" class="tp play" data-hint="再生／一時停止します（スペースキー）。">▶</button>
+      <button id="btnFwd" class="tp" data-hint="1コマ進めます（→キー）。">▶︎</button>
+      <span id="timeDisp" class="time" data-hint="いまの位置 ／ 動画全体の長さ">00:00.0 / 00:00.0</span>
+    </div>
+  </main>
+
+  <!-- ===== 右：設定（プロパティ） ===== -->
+  <aside id="right">
+    <div class="panel-title">選んだものの設定</div>
+    <div id="props"></div>
+  </aside>
+
+  <!-- ===== 下：タイムライン ===== -->
+  <section id="timelineArea">
+    <div id="tlToolbar">
+      <button id="btnSplit" class="tl-btn" data-hint="再生位置（赤い線）で、選んだクリップを2つに分けます（Sキー）。いらない部分を切り取るときに使います。">✂ 分割</button>
+      <button id="btnDup" class="tl-btn" data-hint="選んだクリップを複製して、すぐ後ろに置きます。">⧉ 複製</button>
+      <button id="btnDel" class="tl-btn" data-hint="選んだクリップをタイムラインから消します（Deleteキー）。素材そのものは残ります。">🗑 削除</button>
+      <button id="btnGap" class="tl-btn" data-hint="映像の段にあるすき間をつめて、クリップを左に寄せます。">⇤ すき間をつめる</button>
+      <label class="tl-chk" data-hint="オンにすると、クリップを動かしたときに他のクリップの端や赤い線にピタッとくっつきます。"><input type="checkbox" id="snapChk" checked> 吸着</label>
+      <div class="spacer"></div>
+      <span class="zoom-lbl" data-hint="タイムラインの拡大・縮小です。細かく編集したいときは右へ。">🔍</span>
+      <input type="range" id="zoom" min="10" max="300" value="60" data-hint="タイムラインの拡大・縮小です。細かく編集したいときは右へ。">
+    </div>
+    <div id="timeline">
+      <div class="tl-labels">
+        <div class="lbl ruler-lbl">時間</div>
+        <div class="lbl lbl-video" data-hint="映像の段：動画・写真・背景を置きます。左から順に再生されます。">🎬 映像</div>
+        <div class="lbl lbl-text" data-hint="文字の段：テロップやタイトルを置きます。映像の上に重なって表示されます。">🔤 文字</div>
+        <div class="lbl lbl-audio" data-hint="音の段：BGMや効果音、ナレーションを置きます。">🎵 音楽・音声</div>
+      </div>
+      <div class="tl-scroll" id="tlScroll">
+        <div class="tl-inner" id="tlInner">
+          <div class="ruler" id="ruler" data-hint="ここをクリック・ドラッグすると、再生位置（赤い線）を動かせます。"></div>
+          <div class="track" data-track="video" id="trackVideo"></div>
+          <div class="track" data-track="text" id="trackText"></div>
+          <div class="track" data-track="audio" id="trackAudio"></div>
+          <div class="playhead" id="playhead"><div class="ph-knob"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer id="hintbar"><span class="hint-ico">💡</span><span id="hintText">ボタンや場所にマウスをのせると、ここに説明が出ます。</span></footer>
+</div>
+
+<!-- ===== 書き出し ===== -->
+<div class="modal" id="exportModal" hidden>
+  <div class="dialog wide">
+    <div class="dlg-head">⬇ 動画を書き出す<button class="x" data-close>×</button></div>
+    <div class="dlg-body">
+      <div class="fld-label">1. 保存する形式を選んでください</div>
+      <div id="fmtList" class="fmt-list"></div>
+      <div class="fld-label">2. 画質・サイズ</div>
+      <div id="fmtOpts" class="fmt-opts"></div>
+      <div id="exportNote" class="note"></div>
+      <div id="exportProgress" class="progress" hidden>
+        <div class="bar"><div class="fill" id="exportFill"></div></div>
+        <div id="exportMsg"></div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="tb" data-close id="exportCancel">キャンセル</button>
+      <button class="tb primary" id="exportGo">書き出しを始める</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 使い方 ===== -->
+<div class="modal" id="helpModal" hidden>
+  <div class="dialog wide">
+    <div class="dlg-head">？ 使い方<button class="x" data-close>×</button></div>
+    <div class="dlg-body help">
+      <div class="steps">
+        <div class="step"><div class="n">1</div><b>素材を入れる</b><p>左の「📁 素材」に、動画・写真・音楽をドラッグして入れます。</p></div>
+        <div class="step"><div class="n">2</div><b>並べる</b><p>素材を下のタイムラインへドラッグ。左から順番に再生されます。</p></div>
+        <div class="step"><div class="n">3</div><b>かざる</b><p>「🔤 文字」で文字をのせ、右の設定で色や動きを変えます。</p></div>
+        <div class="step"><div class="n">4</div><b>保存する</b><p>右上の「⬇ 書き出す」で形式を選んで保存します。</p></div>
+      </div>
+      <div class="ai-callout">✨ <b>いそがしい時は AI におまかせ</b>：左の「✨ AI」タブに「旅行の思い出を明るく30秒で」のように書くだけで、動画を組み立てます。</div>
+      <h3>タイムラインの操作</h3>
+      <table class="help-table">
+        <tr><td>クリップを動かす</td><td>クリップの真ん中をつかんで左右にドラッグ</td></tr>
+        <tr><td>長さを変える</td><td>クリップの左はし・右はしをつかんでドラッグ</td></tr>
+        <tr><td>切る</td><td>赤い線を切りたい場所に合わせて「✂ 分割」（Sキー）</td></tr>
+        <tr><td>消す</td><td>クリップを選んで「🗑 削除」（Deleteキー）</td></tr>
+        <tr><td>位置を動かす</td><td>上の「時間」の目もりをクリック・ドラッグ</td></tr>
+      </table>
+      <h3>キーボードの近道</h3>
+      <table class="help-table">
+        <tr><td>スペース</td><td>再生 ／ 一時停止</td></tr>
+        <tr><td>← →</td><td>1コマ戻る ／ 進む</td></tr>
+        <tr><td>S</td><td>分割</td></tr>
+        <tr><td>Delete</td><td>削除</td></tr>
+        <tr><td>⌘Z ／ ⌘⇧Z</td><td>元に戻す ／ やり直し</td></tr>
+      </table>
+      <p class="note">どのボタンも、マウスをのせると画面のいちばん下に説明が出ます。</p>
+    </div>
+    <div class="dlg-foot"><button class="tb primary" data-close>はじめる</button></div>
+  </div>
+</div>
+
+<div class="modal" id="confirmModal" hidden>
+  <div class="dialog">
+    <div class="dlg-head">確認</div>
+    <div class="dlg-body"><p id="confirmMsg" style="line-height:1.7"></p></div>
+    <div class="dlg-foot"><button class="tb" id="confirmNo">やめる</button><button class="tb primary" id="confirmOk">OK</button></div>
+  </div>
+</div>
+
+<div id="tooltip" hidden></div>
+<div id="toast" hidden></div>
+<div id="dropOverlay" hidden><div>ここに落とすと素材に入ります</div></div>
+
+<script src="js/util.js"></script>
+<script src="js/render.js"></script>
+<script src="js/music.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
